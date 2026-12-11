@@ -5,12 +5,19 @@
 //   GET  /postits?url=<page url>        -> { postIts: [...] }
 //   POST /postits                      -> { postIt: {...} }
 //   POST /postits/:id/report           -> { ok: true }
+//   GET  /version                      -> { version, download_url }
 //
 // Legacy aliases kept so older installed copies of the extension keep working:
 //   GET  /getPostIts?sourceUrl=<url>
 //   POST /addPostIt
 
 import { validateSuggestion, normalizeUrl } from './validate.js';
+// Bundled at deploy time, so /version always reports the extension version
+// that was in the repo when the worker was last deployed.
+import manifest from '../../extension/manifest.json';
+
+// Where copies installed from GitHub send people to update.
+const UPDATE_URL = 'https://github.com/polymathematics/greenwich#getting-updates';
 
 const WRITES_PER_HOUR = 10;
 const REPORTS_TO_HIDE = 3;
@@ -207,6 +214,14 @@ export default {
 
       if (request.method === 'GET' && (path === '/health' || path === '/')) {
         return json({ ok: true, service: 'greenwich', time: new Date(now).toISOString() });
+      }
+
+      if (request.method === 'GET' && path === '/version') {
+        return json(
+          { version: manifest.version, download_url: UPDATE_URL },
+          200,
+          { 'Cache-Control': 'public, max-age=300' }
+        );
       }
 
       if (request.method === 'GET' && path === '/postits') {

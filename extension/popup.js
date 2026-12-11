@@ -72,6 +72,20 @@
     submitButton.disabled = false;
   }
 
+  // ------------------------------------------------------------ update notice
+
+  const updateBanner = document.getElementById('update-banner');
+  const updateLink = document.getElementById('update-link');
+
+  chrome.runtime.sendMessage({ type: 'greenwich:getUpdate' }, (info) => {
+    if (chrome.runtime.lastError || !info || !info.available) return;
+    updateBanner.hidden = false;
+    updateLink.addEventListener('click', () => {
+      chrome.tabs.create({ url: info.url });
+      window.close();
+    });
+  });
+
   // ------------------------------------------------------------------- startup
 
   chrome.runtime.sendMessage({ type: 'greenwich:getPending' }, (response) => {

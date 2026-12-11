@@ -26,6 +26,19 @@ npm run deploy
 and indexes that don't exist yet. To change a table that already holds data, run
 an `ALTER TABLE` with `npx wrangler d1 execute greenwich --remote --command "…"`.
 
+## Releasing a new version of the extension
+
+Copies installed from GitHub check the server's `/version` every 12 hours and
+show an orange **NEW** badge when they're behind. That number comes from
+`extension/manifest.json` and is bundled into the server when it's deployed.
+
+1. Raise `version` in `extension/manifest.json`, for example `2.1.0` → `2.2.0`.
+2. Commit and push to `main`, so the download link serves the new version.
+3. Deploy the server: `cd worker && npm run deploy`.
+
+Do step 3 last: deploying first would tell people to update before the new
+version can be downloaded.
+
 ## When something breaks
 
 ```bash

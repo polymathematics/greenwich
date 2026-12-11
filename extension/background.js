@@ -5,11 +5,19 @@
 // API base URL in one place and removes the storage-key races that the previous
 // version used as a transport.
 
+importScripts('version.js');
+
 const DEFAULT_API_BASE = 'https://greenwich.greenwich-worker.workers.dev';
 
 const CACHE_TTL_MS = 60 * 1000;
 const PENDING_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
+
+const UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const DEFAULT_UPDATE_URL = 'https://github.com/polymathematics/greenwich#getting-updates';
+const UPDATE_BADGE_TEXT = 'NEW';
+const UPDATE_BADGE_COLOR = '#e8710a';
+const BADGE_COLOR = '#41ad38';
 
 // url -> { postIts, fetchedAt }. Cleared whenever the worker restarts, which is
 // fine: it only exists to stop repeat navigations from re-querying the server.
@@ -227,17 +235,96 @@ async function resolveSelection(tabId, info) {
 }
 
 async function setBadge(tabId, text) {
+  let color = BADGE_COLOR;
+  // A per-tab badge hides the global one, so a tab with nothing of its own to
+  // show still carries the update notice.
+  if (!text && (await getUpdateInfo()).available) {
+    text = UPDATE_BADGE_TEXT;
+    color = UPDATE_BADGE_COLOR;
+  }
   try {
     await chrome.action.setBadgeText({ tabId, text });
-    if (text) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#41ad38' });
+    if (text) await chrome.action.setBadgeBackgroundColor({ tabId, color });
   } catch {
     // Tab closed between the navigation and here; nothing to do.
   }
 }
 
+// ---------------------------------------------------------------- update check
+
+// Copies installed from the Chrome Web Store (or by an administrator) update
+// themselves. Copies loaded from the GitHub download never do, so they ask the
+// server for the latest version and show a NEW badge when theirs is behind.
+async function isSelfInstalled() {
+  try {
+    const self = await chrome.management.getSelf();
+    return self.installType !== 'normal' && self.installType !== 'admin';
+  } catch {
+    return true;
+  }
+}
+
+function isSafeHttpsUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** { available, latest, url } from the last successful check. */
+async function getUpdateInfo() {
+  const { update } = await chrome.storage.local.get('update');
+  const current = chrome.runtime.getManifest().version;
+  const latest = update && update.latest;
+  return {
+    available: Boolean(latest) && GreenwichVersion.isNewer(latest, current),
+    latest: latest || null,
+    current,
+    url: (update && update.url) || DEFAULT_UPDATE_URL,
+  };
+}
+
+async function applyUpdateIndicator() {
+  const { available } = await getUpdateInfo();
+  try {
+    await chrome.action.setBadgeText({ text: available ? UPDATE_BADGE_TEXT : '' });
+    if (available) await chrome.action.setBadgeBackgroundColor({ color: UPDATE_BADGE_COLOR });
+    await chrome.action.setTitle({
+      title: available ? 'Greenwich: a new version is available' : 'Greenwich',
+    });
+  } catch {
+    // The action API can be briefly unavailable while the worker starts.
+  }
+}
+
+/** Asks the server for the latest version, at most every 12 hours. */
+async function checkForUpdate({ force = false } = {}) {
+  if (!(await isSelfInstalled())) return;
+
+  const { update } = await chrome.storage.local.get('update');
+  if (!force && update && Date.now() - (update.checkedAt || 0) < UPDATE_CHECK_INTERVAL_MS) return;
+
+  // Record the attempt first, so an unreachable server is not retried on every
+  // page load.
+  const next = { ...(update || {}), checkedAt: Date.now() };
+  await chrome.storage.local.set({ update: next });
+
+  const result = await apiRequest('/version', {}, { retries: 0 });
+  if (!result.ok || !GreenwichVersion.parse(result.data.version)) return;
+
+  next.latest = String(result.data.version);
+  next.url = isSafeHttpsUrl(result.data.download_url) ? result.data.download_url : DEFAULT_UPDATE_URL;
+  await chrome.storage.local.set({ update: next });
+  await applyUpdateIndicator();
+}
+
 // --------------------------------------------------------------------- wiring
 
 chrome.runtime.onInstalled.addListener(() => {
+  // Also runs after the user reloads a newer copy, which clears a stale badge.
+  applyUpdateIndicator().then(() => checkForUpdate({ force: true }));
+
   // Must be registered here, not at the top level. The service worker restarts
   // constantly, and contextMenus.create throws on a duplicate id every time.
   chrome.contextMenus.removeAll(() => {
@@ -247,6 +334,10 @@ chrome.runtime.onInstalled.addListener(() => {
       contexts: ['selection'],
     });
   });
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  applyUpdateIndicator().then(() => checkForUpdate());
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -285,6 +376,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Trust the sender's own URL for content scripts; the popup passes one.
       const pageUrl = sender.tab ? sender.tab.url || message.url : message.url;
       getPostIts(pageUrl, { force: Boolean(message.force) }).then(sendResponse);
+      // Cheap after the first call: it returns early until 12 hours have passed.
+      checkForUpdate().catch(() => {});
+      return true;
+    }
+
+    case 'greenwich:getUpdate': {
+      getUpdateInfo().then(sendResponse);
       return true;
     }
 

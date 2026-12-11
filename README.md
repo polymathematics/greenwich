@@ -88,9 +88,17 @@ that gets several reports is hidden.
 
 ## Getting updates
 
-Greenwich doesn't update itself yet. To get the latest version, repeat steps 1
-and 2. Then go to `chrome://extensions`, remove Greenwich, and add it again with
-step 5.
+When a new version is out, the Greenwich icon in your toolbar shows an orange
+**NEW** badge. Click the icon to see the notice.
+
+Updating takes a minute:
+
+1. Delete your old `greenwich-main` folder and `greenwich-main.zip`.
+2. Repeat steps 1 and 2 above to download and unzip the new version.
+3. Go to `chrome://extensions`, click **Remove** under Greenwich, then add it
+   again with step 5.
+
+Your suggestions are saved online, so you won't lose any by updating.
 
 ---
 
