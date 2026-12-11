@@ -7,7 +7,7 @@ compatibility_date = "2024-09-23"
 [[d1_databases]]
 binding = "DB"
 database_name = "greenwich"
-database_id = "PASTE_DATABASE_ID_HERE"
+database_id = "7584d775-dcb8-46a5-a194-9c488b5b9196"
 
 [observability]
 enabled = true

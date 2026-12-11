@@ -5,7 +5,7 @@
 // API base URL in one place and removes the storage-key races that the previous
 // version used as a transport.
 
-const DEFAULT_API_BASE = 'https://greenwich.YOUR-SUBDOMAIN.workers.dev';
+const DEFAULT_API_BASE = 'https://greenwich.greenwich-worker.workers.dev';
 
 const CACHE_TTL_MS = 60 * 1000;
 const PENDING_TTL_MS = 5 * 60 * 1000;
