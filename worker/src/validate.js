@@ -25,6 +25,7 @@ function isTracking(name) {
 /**
  * Canonical key for a page. Suggestions anchor to the page, so two URLs that
  * render the same page must produce the same key.
+ * extension/pageUrl.js mirrors this function; change both together.
  * Returns null for anything we refuse to store.
  */
 export function normalizeUrl(input) {

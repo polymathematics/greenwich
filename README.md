@@ -78,9 +78,9 @@ that gets several reports is hidden.
 
 - **Suggestions are public and anonymous.** Anyone with Greenwich can see what
   you post, and your name isn't attached.
-- **Greenwich only looks at public webpages.** It ignores private addresses
-  such as your home router or a company intranet, so those never leave your
-  computer.
+- **Greenwich doesn't send the pages you visit to its server.** It downloads the
+  list of suggestions and checks pages against it on your computer. A page's
+  address is only sent if you suggest a link on it.
 - **Some 🚇s may not show up.** If a page changes and the passage is no longer
   there, that suggestion won't appear.
 - **To remove Greenwich,** go back to `chrome://extensions` and click

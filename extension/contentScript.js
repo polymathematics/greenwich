@@ -278,9 +278,9 @@
     stopObserver();
   }
 
-  function load({ force = false } = {}) {
+  function load() {
     chrome.runtime.sendMessage(
-      { type: 'greenwich:getPostIts', url: location.href, force },
+      { type: 'greenwich:getPostIts', url: location.href },
       (response) => {
         if (chrome.runtime.lastError) return; // worker restarting; next event retries
         if (!response || !response.ok) return;
@@ -329,7 +329,7 @@
         if (message.url && message.url !== currentUrl) {
           currentUrl = message.url;
           clearMarkers();
-          load({ force: true });
+          load();
         }
         return undefined;
 

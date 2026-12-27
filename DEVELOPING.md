@@ -12,6 +12,16 @@ The live server is `https://greenwich.greenwich-worker.workers.dev`. The
 extension's server address is set by `DEFAULT_API_BASE` at the top of
 [extension/background.js](extension/background.js#L8).
 
+## How pages are matched
+
+The extension keeps a local copy of every visible suggestion and matches pages
+against it, so the server never learns which pages people visit. While someone
+is browsing, it asks `/suggestions` for anything new at most every five minutes.
+A new suggestion can therefore take that long to reach other people.
+
+`extension/pageUrl.js` and `normalizeUrl` in `worker/src/validate.js` must turn
+a URL into the same key. The tests check this.
+
 ## Changing the server
 
 Edits under `worker/` don't go live until you deploy them:

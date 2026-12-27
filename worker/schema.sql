@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS postits (
   hidden           INTEGER NOT NULL DEFAULT 0 -- soft delete; hidden rows are never served
 );
 
--- The only read path: "give me the visible suggestions for this page".
+-- Bulk read path: visible suggestions in order, plus the ids of hidden ones.
+CREATE INDEX IF NOT EXISTS idx_postits_sync
+  ON postits (hidden, created_at, id);
+
+-- Per-page read path, used by extension versions <= 2.1.
 CREATE INDEX IF NOT EXISTS idx_postits_lookup
   ON postits (source_url, hidden, created_at);
 

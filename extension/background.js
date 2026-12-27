@@ -5,11 +5,10 @@
 // API base URL in one place and removes the storage-key races that the previous
 // version used as a transport.
 
-importScripts('version.js');
+importScripts('version.js', 'pageUrl.js', 'suggestionStore.js');
 
 const DEFAULT_API_BASE = 'https://greenwich.greenwich-worker.workers.dev';
 
-const CACHE_TTL_MS = 60 * 1000;
 const PENDING_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
 
@@ -18,10 +17,6 @@ const DEFAULT_UPDATE_URL = 'https://github.com/polymathematics/greenwich#getting
 const UPDATE_BADGE_TEXT = 'NEW';
 const UPDATE_BADGE_COLOR = '#e8710a';
 const BADGE_COLOR = '#41ad38';
-
-// url -> { postIts, fetchedAt }. Cleared whenever the worker restarts, which is
-// fine: it only exists to stop repeat navigations from re-querying the server.
-const pageCache = new Map();
 
 // ---------------------------------------------------------------- configuration
 
@@ -36,8 +31,8 @@ function isConfigured(base) {
 }
 
 /**
- * Pages we are willing to look up. Everything else is skipped before any
- * request leaves the browser, so private hosts never reach the server.
+ * Pages that can have suggestions. Looking a page up is local either way; this
+ * also stops suggestions being posted from private hosts.
  */
 function isSupportedPageUrl(rawUrl) {
   if (typeof rawUrl !== 'string') return false;
@@ -137,28 +132,18 @@ async function apiRequest(path, init = {}, { retries = 1 } = {}) {
 
 // ------------------------------------------------------------------- read path
 
-async function getPostIts(pageUrl, { force = false } = {}) {
+// Pages are matched against a local copy of all suggestions. Visiting a page
+// never sends its URL anywhere.
+const suggestions = GreenwichSuggestionStore.create({
+  storage: chrome.storage.local,
+  request: (path) => apiRequest(path),
+  getBase: getApiBase,
+  normalizeUrl: GreenwichPageUrl.normalizeUrl,
+});
+
+async function getPostIts(pageUrl) {
   if (!isSupportedPageUrl(pageUrl)) return { ok: true, postIts: [] };
-
-  const cached = pageCache.get(pageUrl);
-  if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    return { ok: true, postIts: cached.postIts, cached: true };
-  }
-
-  const result = await apiRequest(`/postits?url=${encodeURIComponent(pageUrl)}`);
-  if (!result.ok) {
-    // Serve stale data rather than nothing when the server is unreachable.
-    if (cached) return { ok: true, postIts: cached.postIts, stale: true };
-    return { ok: false, postIts: [], error: result.error };
-  }
-
-  const postIts = Array.isArray(result.data.postIts) ? result.data.postIts : [];
-  pageCache.set(pageUrl, { postIts, fetchedAt: Date.now() });
-  // Bound the cache so a long browsing session cannot grow it without limit.
-  if (pageCache.size > 200) {
-    pageCache.delete(pageCache.keys().next().value);
-  }
-  return { ok: true, postIts };
+  return suggestions.forPage(pageUrl);
 }
 
 // ------------------------------------------------------------------ write path
@@ -181,8 +166,7 @@ async function createPostIt(payload) {
 
   if (!result.ok) return { ok: false, error: result.error };
 
-  // The page's cached list is now out of date.
-  pageCache.delete(payload.source_url);
+  await suggestions.add(result.data.postIt);
   return { ok: true, postIt: result.data.postIt };
 }
 
@@ -324,6 +308,7 @@ async function checkForUpdate({ force = false } = {}) {
 chrome.runtime.onInstalled.addListener(() => {
   // Also runs after the user reloads a newer copy, which clears a stale badge.
   applyUpdateIndicator().then(() => checkForUpdate({ force: true }));
+  suggestions.sync({ force: true }).catch(() => {});
 
   // Must be registered here, not at the top level. The service worker restarts
   // constantly, and contextMenus.create throws on a duplicate id every time.
@@ -375,7 +360,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case 'greenwich:getPostIts': {
       // Trust the sender's own URL for content scripts; the popup passes one.
       const pageUrl = sender.tab ? sender.tab.url || message.url : message.url;
-      getPostIts(pageUrl, { force: Boolean(message.force) }).then(sendResponse);
+      getPostIts(pageUrl).then(sendResponse);
       // Cheap after the first call: it returns early until 12 hours have passed.
       checkForUpdate().catch(() => {});
       return true;

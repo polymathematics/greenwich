@@ -2,16 +2,19 @@
 //
 // Routes:
 //   GET  /health
-//   GET  /postits?url=<page url>        -> { postIts: [...] }
+//   GET  /suggestions?since=<ms>&after=<id>&hidden=1
+//                                      -> { postIts: [...], more, hiddenIds }
 //   POST /postits                      -> { postIt: {...} }
 //   POST /postits/:id/report           -> { ok: true }
 //   GET  /version                      -> { version, download_url }
 //
-// Legacy aliases kept so older installed copies of the extension keep working:
+// Legacy routes kept so older installed copies of the extension keep working:
+//   GET  /postits?url=<page url>        -> { postIts: [...] }
 //   GET  /getPostIts?sourceUrl=<url>
 //   POST /addPostIt
 
 import { validateSuggestion, normalizeUrl } from './validate.js';
+import { listSuggestions } from './suggestions.js';
 // Bundled at deploy time, so /version always reports the extension version
 // that was in the repo when the worker was last deployed.
 import manifest from '../../extension/manifest.json';
@@ -224,6 +227,17 @@ export default {
         );
       }
 
+      if (request.method === 'GET' && path === '/suggestions') {
+        return json(
+          await listSuggestions(env.DB, {
+            since: url.searchParams.get('since'),
+            after: url.searchParams.get('after'),
+            includeHidden: url.searchParams.get('hidden') === '1',
+          })
+        );
+      }
+
+      // Per-page read path used by extension versions <= 2.1.
       if (request.method === 'GET' && path === '/postits') {
         return await listPostIts(env, url.searchParams.get('url'));
       }
